@@ -1,0 +1,25 @@
+configuration:
+  mg_prefix:
+    name: MG Entitäts-Präfix
+    description: Fahrzeug-Präfix der mg_saic-Integration (z. B. mg_mg4_ev_urban). Bei "auto" wird er automatisch aus Home Assistant erkannt.
+  language:
+    name: Sprache
+    description: Sprache für UI, Dashboards und Benachrichtigungen (en oder de).
+  enable_charging:
+    name: MG Smart Charging installieren / aktualisieren
+    description: Installiert bzw. aktualisiert das MG Smart Charging Paket und Dashboard.
+  enable_preheat:
+    name: MG Smart Preheat installieren / aktualisieren
+    description: Installiert bzw. aktualisiert das MG Smart Preheat Paket und Dashboard.
+  enable_cockpit:
+    name: Gemeinsames MG Cockpit Dashboard erstellen
+    description: Erstellt das kombinierte 5-Tab-Dashboard (Cockpit, Charging, Preheat, Driving & Range, Analytics).
+  wallbox_switch:
+    name: Wallbox-Schalter (optional)
+    description: Optionaler Wallbox-Schalter (z. B. switch.wallbox_charging) als Fallback-Stopp für MG Smart Charging.
+  manage_configuration_yaml:
+    name: configuration.yaml automatisch anpassen
+    description: Ergänzt fehlende packages- und Dashboard-Einträge in configuration.yaml (legt vorab ein Backup an).
+  auto_reload_ha:
+    name: Home Assistant nach Updates automatisch neu laden
+    description: Lädt Helfer, Templates, Skripte und Automationen nach Änderungen neu und informiert, falls ein Neustart nötig ist.

@@ -1,0 +1,35 @@
+name: MG Smart Suite
+version: "1.0.0"
+slug: mg_smart_suite
+description: Automated installer & updater for MG Smart Charging, MG Smart Preheat, and the unified MG Cockpit dashboard.
+url: https://github.com/Balteus/ha-mg-smart-suite
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+map:
+  - homeassistant_config:rw
+options:
+  mg_prefix: "auto"
+  language: "en"
+  enable_charging: true
+  enable_preheat: true
+  enable_cockpit: true
+  wallbox_switch: ""
+  manage_configuration_yaml: true
+  auto_reload_ha: true
+schema:
+  mg_prefix: str
+  language: list(en|de)
+  enable_charging: bool
+  enable_preheat: bool
+  enable_cockpit: bool
+  wallbox_switch: str?
+  manage_configuration_yaml: bool
+  auto_reload_ha: bool

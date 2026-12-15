@@ -1,0 +1,751 @@
+views:
+  - type: sections
+    title: Cockpit
+    path: cockpit
+    icon: mdi:view-dashboard
+    max_columns: 3
+    sections:
+      # ── Top Full-Width Unified Info Bar ─────────────────────────────────────
+      - type: grid
+        column_span: 3
+        cards:
+          - type: markdown
+            content: |-
+              {%- set t_raw = states('sensor.mg_charging_outdoor_temp') -%}
+              {%- set t_pre_raw = states('sensor.mg_preheat_outdoor_temp') -%}
+              {%- set car_t = states('sensor.YOUR_MG_PREFIX_exterior_temperature') -%}
+              {%- set disp_t = (t_raw | float) if is_number(t_raw) else ((t_pre_raw | float) if is_number(t_pre_raw) else ((car_t | float) if is_number(car_t) else none)) -%}
+              {%- set int_raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') -%}
+              {%- set upd_raw = states('sensor.YOUR_MG_PREFIX_last_update_time') -%}
+              {%- set fresh_state = states('sensor.YOUR_MG_PREFIX_data_freshness') -%}
+              {%- set int_obj = states.sensor.YOUR_MG_PREFIX_interior_temperature -%}
+              {%- set upd_ts = as_timestamp(upd_raw, 0) -%}
+              {%- set ref_ts = upd_ts if upd_ts > 0 else (as_timestamp(int_obj.last_updated, 0) if int_obj is not none else 0) -%}
+              {%- set age_s = (as_timestamp(now()) - ref_ts) if ref_ts > 0 else 999999 -%}
+              {%- set int_fresh = is_number(int_raw) and fresh_state not in ['failed', 'cached', 'unavailable', 'unknown'] and age_s >= 0 and age_s <= 5400 -%}
+              {%- set soc_raw = states('sensor.YOUR_MG_PREFIX_state_of_charge') -%}
+              {%- set rng_raw = states('sensor.YOUR_MG_PREFIX_electric_range') -%}
+              {%- set rng_after_raw = states('sensor.YOUR_MG_PREFIX_estimated_range_after_charging') -%}
+              {%- set cap = states('sensor.YOUR_MG_PREFIX_total_battery_capacity') | float(41.7) -%}
+              {%- set bat_e_raw = states('sensor.YOUR_MG_PREFIX_battery_energy') -%}
+              {%- set is_chg = is_state('switch.YOUR_MG_PREFIX_charging', 'on') or (states('sensor.YOUR_MG_PREFIX_charging_power') | float(0) > 0.2) -%}
+              {%- set is_plug = is_state('binary_sensor.YOUR_MG_PREFIX_charging_gun_state', 'on') -%}
+              {%- set full = is_state('input_boolean.mg_charge_full_100', 'on') -%}
+              {%- set target_soc = states('input_number.mg_charge_limit') | float(80) -%}
+              {%- set goal = 100 if full else (target_soc | round(0) | int) -%}
+              {%- set hist = state_attr('sensor.mg_charging_30d_history', 'history') or [] -%}
+              {%- set ns = namespace(km=0.0, kwh=0.0) -%}
+              {%- for item in hist[:14] -%}
+                {%- set ikm = item.get('km', 0) | float(0) -%}
+                {%- set ikwh = item.get('kwh', 0) | float(0) -%}
+                {%- if ikm >= 1 and ikwh > 0 -%}
+                  {%- set ipre_b = item.get('preheat_battery') if (item.get('preheat_battery') is not none) else item.get('preheat') -%}
+                  {%- set ipre_val = (ipre_b | float(0)) if (ipre_b is not none and is_number(ipre_b)) else 0.0 -%}
+                  {%- set idrive = (ikwh - ipre_val) if (ipre_val > 0 and ikwh > ipre_val) else ikwh -%}
+                  {%- set ns.km = ns.km + ikm -%}
+                  {%- set ns.kwh = ns.kwh + idrive -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- set avg_kwh100 = ((ns.kwh / ns.km) * 100) if (ns.km >= 5 and ns.kwh > 0) else none -%}
+              {%- set soc = (soc_raw | float) if is_number(soc_raw) else -1 -%}
+              {%- set rng = (rng_raw | float) if is_number(rng_raw) else -1 -%}
+              {%- set cur_e = (bat_e_raw | float) if is_number(bat_e_raw) else ((cap * soc / 100) if soc >= 0 else -1) -%}
+              {%- set real_cur = ((cur_e / avg_kwh100) * 100) | round(0) | int if (avg_kwh100 is not none and cur_e >= 0) else none -%}
+              {%- set parts = [] -%}
+              {%- if disp_t is not none -%}
+                {%- set parts = parts + ['🌡️ ' ~ ('%.1f' | format(disp_t)) ~ ' °C'] -%}
+              {%- endif -%}
+              {%- if int_fresh -%}
+                {%- set parts = parts + ['🏠 ' ~ ('%.1f' | format(int_raw | float)) ~ ' °C'] -%}
+              {%- endif -%}
+              {%- if soc >= 0 -%}
+                {%- set parts = parts + ['🔋 ' ~ (soc | round(0) | int) ~ ' %'] -%}
+              {%- endif -%}
+              {%- if rng >= 0 -%}
+                {%- set parts = parts + ['🚗 ' ~ (rng | round(0) | int) ~ (' (~' ~ real_cur ~ ')' if real_cur is not none else '') ~ ' km'] -%}
+              {%- endif -%}
+              {%- set rng_after = (rng_after_raw | float) if is_number(rng_after_raw) else -1 -%}
+              {%- set target_km = (rng_after | round(0) | int) if rng_after > 0 else (((rng * goal / soc) | round(0) | int) if (soc > 0 and rng >= 0) else none) -%}
+              {%- set real_target = (((cap * goal / 100) / avg_kwh100) * 100) | round(0) | int if avg_kwh100 is not none else none -%}
+              {%- if goal < 100 and target_km is not none -%}
+                {%- set ico_t = '✅' if (soc >= goal) else ('⚡' if is_chg else ('🔌' if is_plug else '🎯')) -%}
+                {%- set parts = parts + [ico_t ~ ' ' ~ goal ~ '% ' ~ target_km ~ (' (~' ~ real_target ~ ')' if real_target is not none else '') ~ ' km'] -%}
+              {%- endif -%}
+              {%- set frost_on = is_state('binary_sensor.mg_preheat_frost_risk', 'on') or is_state('binary_sensor.mg_vorheizen_frostgefahr', 'on') -%}
+              {%- set frost_lvl = states('sensor.mg_preheat_frost_level') -%}
+              {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
+              {%- set fc_avail = state_attr('sensor.mg_preheat_frost_forecast_12h', 'available') == true -%}
+              {%- set fc_h = states('sensor.mg_preheat_frost_forecast_12h') | int(0) -%}
+              {%- set fc_min = state_attr('sensor.mg_preheat_frost_forecast_12h', 'min_temp') -%}
+              {%- if frost_on or frost_h >= 0.25 -%}
+                {%- set fl_txt = 'High' if frost_lvl == 'High' else ('Med' if frost_lvl == 'Medium' else ('Low' if frost_lvl == 'Low' else 'Pause')) -%}
+                {%- set parts = parts + ['❄️ ' ~ fl_txt ~ ' (' ~ ('%.1f' | format(frost_h)) ~ 'h)'] -%}
+              {%- endif -%}
+              {%- if fc_avail and fc_h > 0 and fc_min is not none -%}
+                {%- set parts = parts + ['🌙 ' ~ fc_h ~ 'h Frost (min ' ~ ('%.1f' | format(fc_min | float)) ~ '°)'] -%}
+              {%- endif -%}
+              {%- set live_kw = states('sensor.YOUR_MG_PREFIX_charging_power') | float(0) -%}
+              {%- set raw_default = states('input_number.mg_default_charging_power') | float(7.5) -%}
+              {%- set default_kw = raw_default if raw_default > 0.5 else 8.8 -%}
+              {%- set est_raw = states('sensor.mg_charging_estimated_minutes') -%}
+              {%- set est_settled = state_attr('sensor.mg_charging_estimated_minutes', 'settled') | default(false) -%}
+              {%- set eff_kw = state_attr('sensor.mg_charging_estimated_minutes', 'effective_kw') | float(default_kw) -%}
+              {%- set chg_line = '' -%}
+              {%- if is_chg and soc >= 0 -%}
+                {%- set loc_z_live = states('sensor.mg_charging_location_zone') -%}
+                {%- set raw_st_live = states('input_select.mg_charging_session_type') -%}
+                {%- set chg_tag = ('DC Work' if (loc_z_live == 'work' or raw_st_live == 'DC Work') else 'DC Extern') if (live_kw >= 15.0 or raw_st_live in ['DC Work', 'DC Extern']) else (raw_st_live if raw_st_live in ['AC Home', 'AC Work', 'AC Extern'] else ('AC Work' if loc_z_live == 'work' else ('AC Extern' if loc_z_live == 'extern' else 'AC Home'))) -%}
+                {%- set need_kwh = [0, cap * (goal - soc) / 100] | max -%}
+                {%- set total_min = (est_raw | int) if is_number(est_raw) else (((need_kwh / (live_kw if live_kw > 0.5 else default_kw)) * 60) | round(0) | int) -%}
+                {%- set hrs = total_min // 60 -%}
+                {%- set mins = total_min % 60 -%}
+                {%- set done_at = (now() + timedelta(minutes=total_min)).strftime('%H:%M') -%}
+                {%- set pwr_txt = ('%.1f' | format(live_kw)) if (est_settled and live_kw > 0.5) else ('~' ~ ('%.1f' | format(eff_kw))) -%}
+                {%- if need_kwh > 0 -%}
+                  {%- set chg_line = '⚡ ' ~ chg_tag ~ ' ' ~ ('%.1f' | format(soc)) ~ '% (+' ~ ('%.1f' | format(need_kwh)) ~ ' kWh → ' ~ goal ~ '%) · ' ~ pwr_txt ~ ' kW · finish ' ~ done_at ~ ' (' ~ hrs ~ 'h ' ~ mins ~ 'm)' -%}
+                {%- else -%}
+                  {%- set chg_line = '⚡ ' ~ chg_tag ~ ' ' ~ ('%.1f' | format(soc)) ~ '% (0.0 kWh → ' ~ goal ~ '%) · ' ~ pwr_txt ~ ' kW · target reached' -%}
+                {%- endif -%}
+              {%- elif is_plug and not is_chg -%}
+                {%- set chg_line = '🔌 Cable plugged in · Ready' -%}
+              {%- endif -%}
+              {%- set armed = is_state('input_boolean.mg_preheat_timer_active', 'on') -%}
+              {%- set hvac_on = is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') -%}
+              {%- set start_on = is_state('script.mg_preheat_start', 'on') -%}
+              {%- set st_raw = states('input_text.mg_preheat_status') | trim -%}
+              {%- set st_ok = st_raw not in ['', 'unknown', 'unavailable', 'none'] -%}
+              {%- set start_ts = as_timestamp(states.script.mg_preheat_start.last_changed, 0) if states.script.mg_preheat_start is not none else 0 -%}
+              {%- set st_ts = as_timestamp(states.input_text.mg_preheat_status.last_changed, 0) if states.input_text.mg_preheat_status is not none else 0 -%}
+              {%- set preheat_line = '' -%}
+              {%- if start_on and start_ts > st_ts -%}
+                {%- set preheat_line = '⏳ Waking vehicle / starting preheat…' -%}
+              {%- elif hvac_on or start_on -%}
+                {%- set preheat_line = st_raw if st_ok else '🔥 HVAC active' -%}
+              {%- elif armed -%}
+                {%- set dep_str = states('input_datetime.mg_preheat_departure_time') | string -%}
+                {%- set local_t = (t_pre_raw | float(99)) if is_number(t_pre_raw) else 99 -%}
+                {%- set car_tf = (car_t | float(99)) if is_number(car_t) else 99 -%}
+                {%- set cold_t = [local_t, car_tf] | min -%}
+                {%- set mode = states('input_select.mg_preheat_cycle_mode') -%}
+                {%- set summer_th = states('input_number.mg_preheat_summer_temp_threshold') | float(15) -%}
+                {%- set summer = (mode == 'Summer') or (mode == 'Automatic' and cold_t >= summer_th) -%}
+                {%- set sev_t = states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2) -%}
+                {%- set cold_th = states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) -%}
+                {%- set frost_h_th = states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) -%}
+                {%- set hum_th = states('input_number.mg_preheat_two_cycle_humidity') | float(85) -%}
+                {%- set hum = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
+                {%- set two_cycles = (not summer) and ((mode == '2 cycles') or (mode == 'Automatic' and ((cold_t <= sev_t) or (cold_t <= cold_th and frost_h >= frost_h_th and hum >= hum_th)))) -%}
+                {%- set lead_min = 22 if two_cycles else 10 -%}
+                {%- if ':' in dep_str -%}
+                  {%- set dp = dep_str.split(':') -%}
+                  {%- set dep_min = dp[0] | int(0) * 60 + dp[1] | int(0) -%}
+                  {%- set s_min = (dep_min - lead_min) % 1440 -%}
+                  {%- set s_str = '%02d:%02d' | format(s_min // 60, s_min % 60) -%}
+                  {%- set e_str = '%02d:%02d' | format(dep_min // 60, dep_min % 60) -%}
+                  {%- set preheat_line = '⏰ ' ~ ('Climate' if summer else 'Preheat') ~ ' ' ~ s_str ~ ' → ' ~ e_str ~ (' (2 cycles)' if two_cycles else '') -%}
+                {%- endif -%}
+              {%- elif st_ok and (as_timestamp(now()) - st_ts) <= 7200 -%}
+                {%- set preheat_line = st_raw -%}
+              {%- endif -%}
+              {%- macro map_lnk(lbl, la, lo) -%}
+              {%- set txt = (lbl | string | trim) if (lbl is not none) else '' -%}
+              {%- if is_number(la) and is_number(lo) -%}
+              <a href="https://www.google.com/maps/search/?api=1&query={{ la }},{{ lo }}" target="_blank" rel="noopener noreferrer">{{ (txt | e) if txt != '' else '📍' }}</a>
+              {%- else -%}
+              {{ txt | e }}
+              {%- endif -%}
+              {%- endmacro -%}
+              {%- set trip_on = is_state('input_boolean.mg_charging_trip_logging', 'on') -%}
+              {%- set t_st = states('sensor.mg_charging_trip_state') -%}
+              {%- set lt = state_attr('sensor.mg_charging_trip_state', 'last_trip') -%}
+              {%- set lim_raw = states('input_select.mg_charging_info_bar_trips') | trim -%}
+              {%- set max_trips = 0 if lim_raw in ['0 (Off)', '0 (Aus)', '0', 'Off', 'Aus'] else ((lim_raw | int) if is_number(lim_raw) else 99) -%}
+              {%- set trip_line = '' -%}
+              {%- if trip_on and max_trips > 0 -%}
+                {%- set today_d = now().strftime('%d.%m.%Y') -%}
+                {%- set recent = state_attr('sensor.mg_charging_trip_history', 'recent') or [] -%}
+                {%- set today_trips = recent | selectattr('date', 'equalto', today_d) | list -%}
+                {%- if lt is mapping and lt.get('date') == today_d and (today_trips | selectattr('id', 'equalto', lt.get('id')) | list | length) == 0 -%}
+                  {%- set today_trips = [lt] + today_trips -%}
+                {%- endif -%}
+                {%- if t_st == 'driving' -%}
+                  {%- set ts_s_time = state_attr('sensor.mg_charging_trip_state', 'start_time') | default('', true) -%}
+                  {%- set s_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'start_loc'), state_attr('sensor.mg_charging_trip_state', 'start_lat'), state_attr('sensor.mg_charging_trip_state', 'start_lon')) | trim -%}
+                  {%- set ts_s_km = state_attr('sensor.mg_charging_trip_state', 'start_km') | float(-1) -%}
+                  {%- set cur_km_v = states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) -%}
+                  {%- set drv_km_s = (' · ' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v >= ts_s_km) else '' -%}
+                  {%- set ts_s_ts = state_attr('sensor.mg_charging_trip_state', 'start_ts') | float(0) -%}
+                  {%- set drv_min_v = [0, (((as_timestamp(now()) - ts_s_ts) / 60) | round(0) | int)] | max if ts_s_ts > 0 else 0 -%}
+                  {%- set trip_line = '🚗 Start ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ ' · ' ~ drv_min_v ~ ' min' -%}
+                {%- elif (today_trips | length) > 0 -%}
+                  {%- set t0 = today_trips[0] -%}
+                  {%- set s_tm = t0.get('start_time') or '?' -%}
+                  {%- set e_tm = t0.get('end_time') or t0.get('time') or '?' -%}
+                  {%- set s_link = map_lnk(t0.get('start_loc'), t0.get('start_lat'), t0.get('start_lon')) | trim -%}
+                  {%- set e_link = map_lnk(t0.get('end_loc'), t0.get('end_lat'), t0.get('end_lon')) | trim -%}
+                  {%- set cnt_prefix = ((today_trips | length) ~ 'x today · ') if (today_trips | length) > 1 else '' -%}
+                  {%- set trip_line = '🚗 ' ~ cnt_prefix ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t0.km ~ ' km · ' ~ t0.kwh100 ~ ' kWh/100' -%}
+                {%- endif -%}
+              {%- endif -%}
+              {{ parts | join(' · ') }}{% if chg_line %}
+              {{ chg_line }}{% endif %}{% if preheat_line %}
+              {{ preheat_line }}{% endif %}{% if trip_line %}
+              {{ trip_line }}{% endif %}
+            grid_options:
+              columns: full
+              rows: auto
+
+      # ── Column 1: Preheat Controls First, Charging Controls Below ───────────
+      - type: grid
+        cards:
+          - type: tile
+            entity: script.mg_preheat_start
+            name: Preheat Now
+            icon: mdi:car-defrost-front
+            color: amber
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.mg_preheat_start
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: script.mg_preheat_stop
+            name: Stop / Cancel Timer
+            icon: mdi:stop-circle-outline
+            color: red
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.mg_preheat_stop
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_boolean.mg_preheat_timer_active
+            name: Timer Armed
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_datetime.mg_preheat_departure_time
+            name: Planned Departure
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: markdown
+            content: |
+              {%- set armed_entity = 'input_boolean.mg_preheat_timer_active' -%}
+              {%- set dep_entity = 'input_datetime.mg_preheat_departure_time' -%}
+              {%- set armed = is_state(armed_entity, 'on') -%}
+              {%- set local_raw = states('sensor.mg_preheat_outdoor_temp') -%}
+              {%- set local_de_raw = states('sensor.mg_vorheizen_aussentemperatur') -%}
+              {%- set local_t = local_raw | float(99) if is_number(local_raw) else (local_de_raw | float(99) if is_number(local_de_raw) else 99) -%}
+              {%- set car_t = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(99) -%}
+              {%- set cold_t = [local_t, car_t] | min -%}
+              {%- set hum = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
+              {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
+              {%- set sev_t   = states('input_number.mg_preheat_two_cycle_severe_temp')  | float(-2) -%}
+              {%- set cold_th = states('input_number.mg_preheat_two_cycle_cold_temp')    | float(0.5) -%}
+              {%- set frost_h_th = states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) -%}
+              {%- set hum_th  = states('input_number.mg_preheat_two_cycle_humidity')    | float(85) -%}
+              {%- set mode    = states('input_select.mg_preheat_cycle_mode') -%}
+              {%- set summer_th = states('input_number.mg_preheat_summer_temp_threshold') | float(15) -%}
+              {%- set summer  = (mode == 'Summer') or (mode == 'Automatic' and cold_t >= summer_th) -%}
+              {%- set two_cycles = (not summer) and ((mode == '2 cycles') or
+                 (mode == 'Automatic' and
+                  ((cold_t <= sev_t) or
+                   (cold_t <= cold_th and frost_h >= frost_h_th and hum >= hum_th)))) -%}
+              {%- set gentle_th  = states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) -%}
+              {%- set gentle_t   = states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) -%}
+              {%- set gentle2_th = states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) -%}
+              {%- set gentle2_t  = states('input_number.mg_preheat_gentle_heat2_target_temp') | float(23) -%}
+              {%- set c1_front   = is_state('input_boolean.mg_preheat_cycle1_front_defrost', 'on') -%}
+              {%- set c1_rear    = is_state('input_boolean.mg_preheat_cycle1_rear_defrost', 'on') -%}
+              {%- set def_mode   = states('input_select.mg_preheat_cycle1_defrost_mode') -%}
+              {%- set def_t      = states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) -%}
+              {%- set def_ft     = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
+              {%- set def_fh     = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
+              {%- set defrost    = (not summer) and ((def_mode == 'Always on') or (def_mode == 'Custom thresholds' and ((cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft)))) -%}
+              {%- set def_active = (not summer) and (def_mode != 'Off') and (two_cycles or defrost) -%}
+              {%- set will_front = def_active and c1_front -%}
+              {%- set will_rear  = def_active and (c1_rear if two_cycles else ((not c1_front) and c1_rear)) -%}
+              {%- set int_raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') -%}
+              {%- if cold_t >= gentle2_th and gentle2_th >= gentle_th -%}
+                {%- set calc_target = gentle2_t -%}
+              {%- elif cold_t >= gentle_th and gentle_th > gentle2_th -%}
+                {%- set calc_target = gentle_t -%}
+              {%- elif cold_t >= gentle2_th -%}
+                {%- set calc_target = gentle2_t -%}
+              {%- elif cold_t >= gentle_th -%}
+                {%- set calc_target = gentle_t -%}
+              {%- elif is_number(int_raw) -%}
+                {%- set cabin = int_raw | float -%}
+                {%- set calc_target = 30 if cabin <= 5 else (27 if cabin <= 15 else 24) -%}
+              {%- else -%}
+                {%- set calc_target = 27 -%}
+              {%- endif -%}
+              {%- set max_t = state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(calc_target) -%}
+              {%- set c1_target = ([calc_target, max_t] | min) | round(0) | int -%}
+              {%- set c2_target = ([27, max_t] | min) | round(0) | int -%}
+              {%- set lead_min   = 22 if two_cycles else 10 -%}
+              {%- set veh_t_raw  = states('number.YOUR_MG_PREFIX_climate_target_temperature') -%}
+              {%- if is_number(veh_t_raw) -%}
+                {%- set vt = veh_t_raw | float -%}
+                {%- set veh_t_str = ((vt | int) if vt == (vt | int) else ('%.1f' | format(vt))) ~ ' °C' -%}
+              {%- else -%}
+                {%- set veh_t_str = 'Vehicle' -%}
+              {%- endif -%}
+              {%- if summer -%}
+                {%- set mode_txt = '☀️ Summer · 10 min · 🎯 ' ~ veh_t_str -%}
+              {%- elif two_cycles -%}
+                {%- set mode_txt = '❄️ 2 cycles · 20 min · 🎯 ' ~ c2_target ~ ' °C' -%}
+              {%- elif defrost -%}
+                {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- elif cold_t >= gentle2_th or cold_t >= gentle_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- else -%}
+                {%- set mode_txt = '🔥 1 cycle · 10 min (Boost) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- endif -%}
+              {%- set sym_str = '' -%}
+              {%- if will_front -%}
+                {%- set sym_str = sym_str ~ ' · 🪟 Front' -%}
+              {%- endif -%}
+              {%- if will_rear -%}
+                {%- set sym_str = sym_str ~ ' · ♨️ Rear' -%}
+              {%- endif -%}
+              {%- set dep_str = states(dep_entity) | string -%}
+              {%- if dep_str is string and ':' in dep_str -%}
+                {%- set p = dep_str.split(':') -%}
+                {%- set dep_min = p[0] | int(0) * 60 + p[1] | int(0) -%}
+                {%- set start_min = (dep_min - lead_min) % 1440 -%}
+                {%- set start_str = '%02d:%02d' | format(start_min // 60, start_min % 60) -%}
+                {%- set end_str = '%02d:%02d' | format(dep_min // 60, dep_min % 60) -%}
+              {%- else -%}
+                {%- set start_str = '--:--' -%}
+                {%- set end_str = '--:--' -%}
+              {%- endif -%}
+              {%- if armed -%}
+              ⏰ **Scheduled:** {{ 'Climate' if summer else 'Heat' }} **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ sym_str }}
+              {%- else -%}
+              💤 **Timer off** · Preview **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ sym_str }}
+              {%- endif -%}
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: button
+            name: "-10 min"
+            icon: mdi:clock-minus-outline
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: -10
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            name: "+1"
+            show_icon: false
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: 1
+            grid_options:
+              columns: 2
+              rows: 1
+          - type: button
+            name: "+10 min"
+            icon: mdi:clock-plus-outline
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: 10
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            name: Now
+            icon: mdi:clock-fast
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: 888
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: button
+            name: "-1"
+            show_icon: false
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: -1
+            grid_options:
+              columns: 2
+              rows: 1
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: binary_sensor.YOUR_MG_PREFIX_charging_gun_state
+                state: "on"
+            card:
+              type: alert
+              entity: binary_sensor.YOUR_MG_PREFIX_charging_gun_state
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: binary_sensor.mg_charging_data_stale
+                state: "on"
+            card:
+              type: tile
+              entity: binary_sensor.mg_charging_data_stale
+              name: No Vehicle Updates (Stale Data)
+              color: red
+          - type: tile
+            entity: input_number.mg_charge_limit
+            name: Charge Limit
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_boolean.mg_charge_full_100
+            name: Charge to 100%
+            icon: mdi:battery-charging-100
+            color: amber
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: script.mg_smart_charging_start_charging
+            name: Start Charging
+            icon: mdi:battery-charging
+            color: green
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.mg_smart_charging_start_charging
+              data:
+                reason: "Manual start from dashboard"
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: switch.YOUR_MG_PREFIX_charging
+            name: Charging
+            vertical: false
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_boolean.mg_auto_start_charging
+            name: Auto-Start on Plug-In
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: button.YOUR_MG_PREFIX_update_vehicle_data
+            name: Refresh Vehicle Data
+            icon: mdi:refresh
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+              rows: 1
+
+      # ── Column 2: Essential Charging & Today's Trips ────────────────────────
+      - type: grid
+        cards:
+          - type: heading
+            heading: ⚡ Charging & Vehicle Summary
+          - type: markdown
+            content: |-
+              {% set cap = states('sensor.YOUR_MG_PREFIX_total_battery_capacity') | float(41.7) %}
+              {% set soc = states('sensor.YOUR_MG_PREFIX_state_of_charge') | float(0) %}
+              {% set target_soc = states('input_number.mg_charge_limit') | float(80) %}
+              {% set full = is_state('input_boolean.mg_charge_full_100', 'on') %}
+              {% set armed = is_state('binary_sensor.mg_charge_limit_armed', 'on') %}
+              {% set goal = 100 if full else target_soc %}
+              {% set remaining_kwh = (cap * soc / 100) %}
+              {% set net_demand = [0, cap * (goal - soc) / 100] | max %}
+              {% set wall_demand = net_demand / 0.91 %}
+              {% set live_kw = states('sensor.YOUR_MG_PREFIX_charging_power') | float(0) %}
+              {% set raw_default = states('input_number.mg_default_charging_power') | float(7.5) %}
+              {% set default_kw = raw_default if raw_default > 0.5 else 8.8 %}
+              {% set est_raw = states('sensor.mg_charging_estimated_minutes') %}
+              {% set est_settled = state_attr('sensor.mg_charging_estimated_minutes', 'settled') | default(false) %}
+              {% set eff_kw = state_attr('sensor.mg_charging_estimated_minutes', 'effective_kw') | float(default_kw) %}
+              {% set total_min = (est_raw | int) if is_number(est_raw) else (((net_demand / default_kw) * 60) | round(0) | int) %}
+              {% set hrs = total_min // 60 %}
+              {% set mins = total_min % 60 %}
+              {% set done_at = (now() + timedelta(minutes=total_min)).strftime('%H:%M') %}
+              {% set disp_kw = eff_kw if (is_number(est_raw) and net_demand > 0) else (live_kw if (est_settled and live_kw > 0.5) else default_kw) %}
+              {% set live_ts = as_timestamp(states('sensor.YOUR_MG_PREFIX_last_update_time'), 0) %}
+              {% set today_ymd = now().strftime('%Y-%m-%d') %}
+              {% set live_str = (live_ts | timestamp_custom('%d.%m. %H:%M', true) if (live_ts | timestamp_custom('%Y-%m-%d', true)) != today_ymd else (live_ts | timestamp_custom('%H:%M', true))) if live_ts > 0 else 'Unknown' %}
+              {% set is_chg = is_state('switch.YOUR_MG_PREFIX_charging', 'on') %}
+              {% set s_grd = states('input_number.mg_charging_session_grid_kwh') | float(0) %}
+              {% set s_sol = states('input_number.mg_charging_session_solar_kwh') | float(0) %}
+              {% set s_ac_ext = states('input_number.mg_charging_session_ac_ext_kwh') | float(0) %}
+              {% set s_dc = states('input_number.mg_charging_session_dc_kwh') | float(0) %}
+              {% set s_tot = s_grd + s_sol + s_ac_ext + s_dc %}
+              {% set s_cost = states('input_number.mg_charging_session_cost') | float(0) %}
+              {% set t_cost = states('input_number.mg_charging_today_cost') | float(0) %}
+              {% set bms_ent = 'sensor.mg_charging_last_full_charge' if states.sensor.mg_charging_last_full_charge is not none else 'sensor.mg_charging_last_full_100_charge' %}
+              {% set bms_st = state_attr(bms_ent, 'last_100_status') | default('none') %}
+              {% set bms_bal_ts = as_timestamp(state_attr(bms_ent, 'last_balanced_at'), 0) %}
+              {% set bms_bal_str = (bms_bal_ts | timestamp_custom('%d.%m.%Y', true)) if bms_bal_ts > 0 else none %}
+              {% set bms_age_days = ((as_timestamp(now()) - bms_bal_ts) / 86400) | int if bms_bal_ts > 0 else none -%}
+              **SoC:** {{ soc | round(1) }} % ({{ remaining_kwh | round(1) }} / {{ cap | round(1) }} kWh) · **Target:** {{ goal | round(0) | int }} % {{ '(100%)' if full else ('(armed)' if armed else '') }}
+              {%- if net_demand > 0 %}
+              **Need:** {{ net_demand | round(1) }} kWh *(~{{ wall_demand | round(1) }} kWh wall)* · **{{ hrs }}h {{ mins }}m** ({{ disp_kw | round(1) }} kW) → ~**{{ done_at }}**
+              {%- else %}
+              **Target:** {{ goal | round(0) | int }} % reached
+              {%- endif %}{% if is_chg or s_tot > 0.05 or t_cost > 0 %}
+              **Session:** {{ '%.1f' | format(s_tot) }} kWh · **{{ '%.2f' | format(s_cost) }} €**{% if s_sol > 0.05 %} *(☀️ {{ '%.1f' | format(s_sol) }} kWh)*{% endif %}{% if t_cost > s_cost %} · Today {{ '%.2f' | format(t_cost) }} €{% endif %}{% endif %}
+              **100% BMS Balance:** {% if bms_st == 'balancing' %}⏳ Balancing{% elif bms_bal_str %}✅ {{ bms_bal_str }} *({{ 'today' if bms_age_days == 0 else (bms_age_days ~ 'd ago') }})*{% else %}*none yet*{% endif %}
+              **Live Data:** {{ live_str }} · **Cache:** {{ state_attr('sensor.mg_charging_cache_status', 'result') or 'OK' }}
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_charging_power
+            name: Charging Power
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: lock.YOUR_MG_PREFIX_lock
+            name: Lock
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: binary_sensor.YOUR_MG_PREFIX_hvac_status
+            name: HVAC Status
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_ancillary_battery_voltage
+            name: 12V Battery
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: heading
+            heading: 🚗 Today's Trips
+          - type: markdown
+            content: |-
+              {%- macro map_lnk(lbl, la, lo) -%}
+              {%- set txt = (lbl | string | trim) if (lbl is not none) else '' -%}
+              {%- if is_number(la) and is_number(lo) -%}
+              <a href="https://www.google.com/maps/search/?api=1&query={{ la }},{{ lo }}" target="_blank" rel="noopener noreferrer">{{ (txt | e) if txt != '' else '📍 Maps' }}</a>
+              {%- else -%}
+              {{ txt | e }}
+              {%- endif -%}
+              {%- endmacro -%}
+              {%- set pool_c = (state_attr('sensor.mg_charging_pool_1', 'rows') or []) + (state_attr('sensor.mg_charging_pool_2', 'rows') or []) -%}
+              {%- set today_int_c = now().strftime('%Y%m%d') | int -%}
+              {%- set ns_p = namespace(net=0.0, cst=0.0, has_today=false) -%}
+              {%- for r in pool_c -%}
+                {%- if (r | length) > 0 and (r[0] | int(0)) == today_int_c -%}{%- set ns_p.has_today = true -%}{%- endif -%}
+                {%- set r_cst = (r[12] | float(0)) if (r | length) > 12 else 0.0 -%}
+                {%- set r_wall = ((r[10] | float(0)) + (r[11] | float(0))) if (r | length) > 11 else 0.0 -%}
+                {%- set r_dc = (r[16] | float(0)) if (r | length) > 16 else 0.0 -%}
+                {%- set r_ac_w = (r[18] | float(0)) if (r | length) > 18 else 0.0 -%}
+                {%- set r_ac_e = (r[19] | float(0)) if (r | length) > 19 else 0.0 -%}
+                {%- set r_dc_w = (r[20] | float(0)) if (r | length) > 20 else 0.0 -%}
+                {%- set r_ac_tot = r_wall + r_ac_w + r_ac_e -%}
+                {%- set r_dc_tot = r_dc + r_dc_w -%}
+                {%- set r_net = (r[9] | float(0)) if (r | length) > 9 else 0.0 -%}
+                {%- if (r_ac_tot + r_dc_tot) > 0.1 or r_cst > 0.01 -%}
+                  {%- set ns_p.net = ns_p.net + (r_net if r_net > 0.05 else ((r_ac_tot * 0.91) + (r_dc_tot * 0.95))) -%}
+                  {%- set ns_p.cst = ns_p.cst + r_cst -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- set t_grd_c = states('input_number.mg_charging_today_grid_kwh') | float(0) -%}
+              {%- set t_sol_c = states('input_number.mg_charging_today_solar_kwh') | float(0) -%}
+              {%- set t_acw_c = states('input_number.mg_charging_today_ac_work_kwh') | float(0) -%}
+              {%- set t_ace_c = states('input_number.mg_charging_today_ac_ext_kwh') | float(0) -%}
+              {%- set t_dcw_c = states('input_number.mg_charging_today_dc_work_kwh') | float(0) -%}
+              {%- set t_dc_c = states('input_number.mg_charging_today_dc_kwh') | float(0) -%}
+              {%- set t_cst_c = states('input_number.mg_charging_today_cost') | float(0) -%}
+              {%- set t_net_c = states('input_number.mg_charging_today_charged_kwh') | float(0) -%}
+              {%- if not ns_p.has_today and ((t_grd_c + t_sol_c + t_acw_c + t_ace_c + t_dcw_c + t_dc_c) > 0.1 or t_cst_c > 0.01) -%}
+                {%- set ns_p.net = ns_p.net + (t_net_c if t_net_c > 0.05 else (((t_grd_c + t_sol_c + t_acw_c + t_ace_c) * 0.91) + ((t_dc_c + t_dcw_c) * 0.95))) -%}
+                {%- set ns_p.cst = ns_p.cst + t_cst_c -%}
+              {%- endif -%}
+              {%- set live_g_p = states('sensor.mg_charging_active_grid_price') | float(0.30) -%}
+              {%- set eff_net_price = (ns_p.cst / ns_p.net) if ns_p.net > 1.0 else (live_g_p / 0.91) -%}
+              {%- set trip_on = is_state('input_boolean.mg_charging_trip_logging', 'on') -%}
+              {%- set t_st = states('sensor.mg_charging_trip_state') -%}
+              {%- set lt = state_attr('sensor.mg_charging_trip_state', 'last_trip') -%}
+              {%- set lim_raw = states('input_select.mg_charging_info_bar_trips') | trim -%}
+              {%- set max_trips = 0 if lim_raw in ['0 (Off)', '0 (Aus)', '0', 'Off', 'Aus'] else ((lim_raw | int) if is_number(lim_raw) else 99) -%}
+              {%- set ns_t = namespace(lines=[]) -%}
+              {%- if not trip_on -%}
+                *Trip logging is disabled.*
+              {%- else -%}
+                {%- set today_d = now().strftime('%d.%m.%Y') -%}
+                {%- set recent = state_attr('sensor.mg_charging_trip_history', 'recent') or [] -%}
+                {%- set today_trips = recent | selectattr('date', 'equalto', today_d) | list -%}
+                {%- if lt is mapping and lt.get('date') == today_d and (today_trips | selectattr('id', 'equalto', lt.get('id')) | list | length) == 0 -%}
+                  {%- set today_trips = [lt] + today_trips -%}
+                {%- endif -%}
+                {%- set act_line = '' -%}
+                {%- if t_st == 'driving' -%}
+                  {%- set ts_s_time = state_attr('sensor.mg_charging_trip_state', 'start_time') | default('', true) -%}
+                  {%- set s_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'start_loc'), state_attr('sensor.mg_charging_trip_state', 'start_lat'), state_attr('sensor.mg_charging_trip_state', 'start_lon')) | trim -%}
+                  {%- set ts_s_km = state_attr('sensor.mg_charging_trip_state', 'start_km') | float(-1) -%}
+                  {%- set cur_km_v = states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) -%}
+                  {%- set drv_km_s = (' · ' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v >= ts_s_km) else '' -%}
+                  {%- set ts_s_ts = state_attr('sensor.mg_charging_trip_state', 'start_ts') | float(0) -%}
+                  {%- set drv_min_v = [0, (((as_timestamp(now()) - ts_s_ts) / 60) | round(0) | int)] | max if ts_s_ts > 0 else 0 -%}
+                  {%- set act_line = '🚗 **Active:** Start ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ ' · ' ~ drv_min_v ~ ' min' -%}
+                {%- endif -%}
+                {%- set comp_cap = [0, max_trips - (1 if act_line else 0)] | max -%}
+                {%- set shown_trips = (today_trips[:comp_cap] | reverse | list) if comp_cap > 0 else [] -%}
+                {%- for t in shown_trips -%}
+                  {%- set s_tm = t.get('start_time') or '?' -%}
+                  {%- set e_tm = t.get('end_time') or t.get('time') or '?' -%}
+                  {%- set s_link = map_lnk(t.get('start_loc'), t.get('start_lat'), t.get('start_lon')) | trim -%}
+                  {%- set e_link = map_lnk(t.get('end_loc'), t.get('end_lat'), t.get('end_lon')) | trim -%}
+                  {%- set t_kwh_v = t.get('kwh') | float(-1) -%}
+                  {%- set t_cost_s = (' · ~' ~ ('%.1f' | format(t_kwh_v * eff_net_price)) ~ ' €') if t_kwh_v >= 0 else '' -%}
+                  {%- set ns_t.lines = ns_t.lines + ['🚗 ' ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t.km ~ ' km · ' ~ t.min ~ ' min (Ø ' ~ t.avg_kmh ~ ' km/h) · **' ~ t.kwh100 ~ ' kWh/100**' ~ t_cost_s] -%}
+                {%- endfor -%}
+                {%- if act_line -%}
+                  {%- set ns_t.lines = ns_t.lines + [act_line] -%}
+                {%- endif -%}
+                {%- if (ns_t.lines | length) > 0 -%}
+                  {{ ns_t.lines | join('\n') }}
+                {%- elif lt is mapping -%}
+                  {%- set s_link = map_lnk(lt.get('start_loc'), lt.get('start_lat'), lt.get('start_lon')) | trim -%}
+                  {%- set e_link = map_lnk(lt.get('end_loc'), lt.get('end_lat'), lt.get('end_lon')) | trim -%}
+                  {%- set loc_txt = ((' (' ~ s_link ~ ' → ' ~ e_link ~ ')') if (s_link and e_link) else ((' (' ~ (s_link or e_link) ~ ')') if (s_link or e_link) else '')) -%}
+                  {%- set lt_cost_s = (' · ~' ~ ('%.1f' | format((lt.get('kwh') | float(0)) * eff_net_price)) ~ ' €') if (lt.get('kwh') is not none and is_number(lt.get('kwh'))) else '' -%}
+                  *No trips today ({{ lim_raw }} configured).*<br>🚗 **Last ({{ lt.date }}):** {{ lt.km }} km · {{ lt.min }} min · **{{ lt.kwh100 }} kWh/100**{{ lt_cost_s }}{{ loc_txt }}
+                {%- else -%}
+                  *No completed trips recorded yet.*
+                {%- endif -%}
+              {%- endif -%}
+            grid_options:
+              columns: 12
+              rows: auto
+
+      # ── Column 3: Preheat, Frost & Recent Logs ──────────────────────────────
+      - type: grid
+        cards:
+          - type: heading
+            heading: ❄️ Preheat & Frost Summary
+          - type: tile
+            entity: sensor.mg_preheat_frost_level
+            name: Frost Risk Level
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_number.mg_preheat_last_energy_kwh
+            name: Last Preheat
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: markdown
+            content: >-
+              {%- set dp = states('sensor.mg_preheat_dew_point') -%}
+              {%- set fp = states('sensor.mg_preheat_frost_point') -%}
+              {%- set gt = state_attr('sensor.mg_preheat_frost_level', 'glass_temp') -%}
+              {%- set fh = states('sensor.mg_preheat_frost_duration') | float(0) -%}
+              {%- set fc_ok = state_attr('sensor.mg_preheat_frost_forecast_12h', 'available') == true -%}
+              {%- set fc_h = states('sensor.mg_preheat_frost_forecast_12h') | int(0) -%}
+              {%- set fc_min = state_attr('sensor.mg_preheat_frost_forecast_12h', 'min_temp') -%}
+              {%- set tot_e = states('input_number.mg_preheat_total_energy_kwh') | float(0) -%}
+              {%- set bat_e = states('input_number.mg_preheat_total_battery_energy_kwh') | float(0) -%}
+              {%- set grd_e = states('input_number.mg_preheat_total_grid_energy_kwh') | float(0) -%}
+              **Measurement:** {{ states('input_text.mg_preheat_energy_status') }}
+              <br>**Preheat Total:** {{ '%.2f' | format(tot_e) }} kWh *(🔋 {{ '%.2f' | format(bat_e) }} · 🔌 {{ '%.2f' | format(grd_e) }})*
+              <br>❄️ **Frost Counter:** {{ '%.1f' | format(fh) }} h · **Dew/Frost Pt:** {{ dp if is_number(dp) else '--' }} / {{ fp if is_number(fp) else '--' }} °C · 🪟 {{ gt if is_number(gt) else '--' }} °C
+              {%- if fc_ok %}
+              <br>🌙 **Next 12h Forecast:** **{{ fc_h }} h** frost risk (min **{{ '%.1f' | format(fc_min | float) if fc_min is not none else '--' }} °C**)
+              {%- endif %}
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: heading
+            heading: 📜 Recent Activity
+          - type: markdown
+            content: |-
+              {%- set chg_e = state_attr('sensor.mg_charging_log', 'entries') or [] -%}
+              {%- set pre_e = state_attr('sensor.mg_preheat_log', 'entries') or [] -%}
+              **⚡ Charging**
+              {% if chg_e | length > 0 -%}
+              {% for e in chg_e[:3] -%}
+              {{ e.ico }} `{{ e.date[:6] ~ e.time[:5] }}` · **{{ e.label }}:** {{ e.val }}
+              {% endfor -%}
+              {% else -%}
+              *No charging events yet.*
+              {% endif %}
+              **🔥 Preheat**
+              {% if pre_e | length > 0 -%}
+              {% for e in pre_e[:3] -%}
+              {{ e.ico }} `{{ e.date[:6] ~ e.time[:5] }}` · **{{ e.label }}:** {{ e.val }}
+              {% endfor -%}
+              {% else -%}
+              *No preheat events yet.*
+              {% endif %}
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: horizontal-stack
+            cards:
+              - type: button
+                name: Charging
+                icon: mdi:ev-station
+                tap_action:
+                  action: navigate
+                  navigation_path: charging
+              - type: button
+                name: Preheat
+                icon: mdi:car-defrost-front
+                tap_action:
+                  action: navigate
+                  navigation_path: preheat
+              - type: button
+                name: Driving
+                icon: mdi:car-speed-limiter
+                tap_action:
+                  action: navigate
+                  navigation_path: driving
+              - type: button
+                name: Analytics
+                icon: mdi:chart-areaspline
+                tap_action:
+                  action: navigate
+                  navigation_path: analytics

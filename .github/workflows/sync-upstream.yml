@@ -1,0 +1,61 @@
+name: Sync Upstream Modules
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_version:
+        description: "Auto-bump patch version in config.yaml when files change"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ha-mg-smart-suite
+        uses: actions/checkout@v4
+
+      - name: Fetch latest files from upstream repositories
+        run: |
+          mkdir -p /tmp/upstream
+          git clone --depth 1 https://github.com/Balteus/ha-mg-smart-charging.git /tmp/upstream/charging
+          git clone --depth 1 https://github.com/Balteus/ha-mg-smart-preheat.git /tmp/upstream/preheat
+
+          mkdir -p mg_smart_suite/bundle/charging/locales
+          mkdir -p mg_smart_suite/bundle/preheat/locales
+
+          cp /tmp/upstream/charging/packages/mg_smart_charging.yaml mg_smart_suite/bundle/charging/
+          cp /tmp/upstream/charging/dashboards/mg_smart_charging_dashboard.yaml mg_smart_suite/bundle/charging/
+          cp /tmp/upstream/charging/locales/*.json mg_smart_suite/bundle/charging/locales/
+
+          cp /tmp/upstream/preheat/packages/mg_smart_preheat.yaml mg_smart_suite/bundle/preheat/
+          cp /tmp/upstream/preheat/dashboards/mg_smart_preheat_dashboard.yaml mg_smart_suite/bundle/preheat/
+          cp /tmp/upstream/preheat/locales/*.json mg_smart_suite/bundle/preheat/locales/
+
+      - name: Bump patch version & commit if changed
+        if: inputs.bump_version
+        run: |
+          if [ -n "$(git status --porcelain mg_smart_suite/bundle)" ]; then
+            python3 - <<'PY'
+          import re
+          from pathlib import Path
+          cfg = Path("mg_smart_suite/config.yaml")
+          txt = cfg.read_text(encoding="utf-8")
+          m = re.search(r'(?m)^version:\s*"(\d+)\.(\d+)\.(\d+)"', txt)
+          if m:
+              new_ver = f"{m.group(1)}.{m.group(2)}.{int(m.group(3)) + 1}"
+              txt = txt[:m.start()] + f'version: "{new_ver}"' + txt[m.end():]
+              cfg.write_text(txt, encoding="utf-8")
+              print(f"Bumped version to {new_ver}")
+          PY
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add mg_smart_suite/bundle mg_smart_suite/config.yaml
+            git commit -m "chore: sync upstream charging & preheat modules"
+            git push
+          else
+            echo "No upstream changes detected."
+          fi
