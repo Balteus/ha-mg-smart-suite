@@ -414,5 +414,7 @@
   "**Intermediate Stops:**": "**Zwischenstopps:**",
   "name: \"MG Smart Charging: Last Trip Drive Time\"": "name: \"MG Smart Charging: Fahrzeit letzte Fahrt\"",
   "alias: \"MG Smart Charging: Adjust last trip drive time (deduct idle)\"": "alias: \"MG Smart Charging: Fahrzeit letzte Fahrt korrigieren (Standzeit abziehen)\"",
-  "name: Last Trip Drive Time (min)": "name: Fahrzeit letzte Fahrt (Min.)"
+  "name: Last Trip Drive Time (min)": "name: Fahrzeit letzte Fahrt (Min.)",
+  "Σ **Total (": "Σ **Gesamt (",
+  " trips):**": " Fahrten):**"
 }

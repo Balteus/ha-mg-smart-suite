@@ -162,6 +162,25 @@ views:
                   {%- set t_cost_s = (' · ~' ~ ('%.1f' | format(t_kwh_v * eff_net_price)) ~ ' €') if t_kwh_v >= 0 else '' -%}
                   {%- set ns_t.lines = ns_t.lines + ['🚗 ' ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t.km ~ ' km · ' ~ t.min ~ ' min (Ø ' ~ t.avg_kmh ~ ' km/h) · ' ~ t.kwh100 ~ ' kWh/100' ~ t_cost_s] -%}
                 {%- endfor -%}
+                {%- if (today_trips | length) > 1 and (shown_trips | length) > 0 -%}
+                  {%- set ns_sum = namespace(km=0.0, mins=0, kwh=0.0, kwh_km=0.0, has_kwh=false) -%}
+                  {%- for t in today_trips -%}
+                    {%- set t_km_v = t.get('km') | float(0) -%}
+                    {%- set t_min_v = t.get('min') | int(0) -%}
+                    {%- set t_kwh_v = t.get('kwh') | float(-1) -%}
+                    {%- set ns_sum.km = ns_sum.km + t_km_v -%}
+                    {%- set ns_sum.mins = ns_sum.mins + t_min_v -%}
+                    {%- if t_kwh_v >= 0 -%}
+                      {%- set ns_sum.kwh = ns_sum.kwh + t_kwh_v -%}
+                      {%- set ns_sum.kwh_km = ns_sum.kwh_km + t_km_v -%}
+                      {%- set ns_sum.has_kwh = true -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- set sum_spd_s = (' (Ø ' ~ ('%.1f' | format(ns_sum.km / (ns_sum.mins / 60.0))) ~ ' km/h)') if (ns_sum.km > 0 and ns_sum.mins > 0) else '' -%}
+                  {%- set sum_cons_s = (' · ' ~ ('%.1f' | format((ns_sum.kwh / ns_sum.kwh_km) * 100.0)) ~ ' kWh/100 (' ~ ('%.1f' | format(ns_sum.kwh)) ~ ' kWh)') if (ns_sum.has_kwh and ns_sum.kwh_km > 0) else '' -%}
+                  {%- set sum_cost_s = (' · ~' ~ ('%.1f' | format(ns_sum.kwh * eff_net_price)) ~ ' €') if ns_sum.has_kwh else '' -%}
+                  {%- set ns_t.lines = ns_t.lines + ['Σ **Total (' ~ (today_trips | length) ~ ' trips):** ' ~ ('%.1f' | format(ns_sum.km)) ~ ' km · ' ~ ns_sum.mins ~ ' min' ~ sum_spd_s ~ sum_cons_s ~ sum_cost_s] -%}
+                {%- endif -%}
                 {%- if act_line -%}
                   {%- set ns_t.lines = ns_t.lines + [act_line] -%}
                 {%- endif -%}

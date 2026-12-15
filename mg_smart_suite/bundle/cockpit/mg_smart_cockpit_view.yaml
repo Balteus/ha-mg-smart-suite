@@ -160,7 +160,7 @@ views:
               {%- set lt = state_attr('sensor.mg_charging_trip_state', 'last_trip') -%}
               {%- set lim_raw = states('input_select.mg_charging_info_bar_trips') | trim -%}
               {%- set max_trips = 0 if lim_raw in ['0 (Off)', '0 (Aus)', '0', 'Off', 'Aus'] else ((lim_raw | int) if is_number(lim_raw) else 99) -%}
-              {%- set trip_line = '' -%}
+              {%- set trip_lines = [] -%}
               {%- if trip_on and max_trips > 0 -%}
                 {%- set today_d = now().strftime('%d.%m.%Y') -%}
                 {%- set recent = state_attr('sensor.mg_charging_trip_history', 'recent') or [] -%}
@@ -168,25 +168,36 @@ views:
                 {%- if lt is mapping and lt.get('date') == today_d and (today_trips | selectattr('id', 'equalto', lt.get('id')) | list | length) == 0 -%}
                   {%- set today_trips = [lt] + today_trips -%}
                 {%- endif -%}
-                {%- if t_st == 'driving' -%}
-                  {%- set ts_s_time = state_attr('sensor.mg_charging_trip_state', 'start_time') | default('', true) -%}
-                  {%- set s_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'start_loc'), state_attr('sensor.mg_charging_trip_state', 'start_lat'), state_attr('sensor.mg_charging_trip_state', 'start_lon')) | trim -%}
-                  {%- set ts_s_km = state_attr('sensor.mg_charging_trip_state', 'start_km') | float(-1) -%}
-                  {%- set cur_km_v = states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) -%}
-                  {%- set drv_km_s = (' · ' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v >= ts_s_km) else '' -%}
-                  {%- set ts_s_ts = state_attr('sensor.mg_charging_trip_state', 'start_ts') | float(0) -%}
-                  {%- set drv_min_v = [0, (((as_timestamp(now()) - ts_s_ts) / 60) | round(0) | int)] | max if ts_s_ts > 0 else 0 -%}
-                  {%- set trip_line = '🚗 Start ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ ' · ' ~ drv_min_v ~ ' min' -%}
-                {%- elif (today_trips | length) > 0 -%}
+                {%- if (today_trips | length) > 0 -%}
                   {%- set t0 = today_trips[0] -%}
                   {%- set s_tm = t0.get('start_time') or '?' -%}
                   {%- set e_tm = t0.get('end_time') or t0.get('time') or '?' -%}
                   {%- set s_link = map_lnk(t0.get('start_loc'), t0.get('start_lat'), t0.get('start_lon')) | trim -%}
                   {%- set e_link = map_lnk(t0.get('end_loc'), t0.get('end_lat'), t0.get('end_lon')) | trim -%}
                   {%- set cnt_prefix = ((today_trips | length) ~ 'x today · ') if (today_trips | length) > 1 else '' -%}
-                  {%- set trip_line = '🚗 ' ~ cnt_prefix ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t0.km ~ ' km · ' ~ t0.kwh100 ~ ' kWh/100' -%}
+                  {%- set trip_lines = trip_lines + ['🚗 ' ~ cnt_prefix ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t0.km ~ ' km · ' ~ t0.kwh100 ~ ' kWh/100'] -%}
+                {%- endif -%}
+                {%- if t_st in ['driving', 'paused'] -%}
+                  {%- set ts_s_time = state_attr('sensor.mg_charging_trip_state', 'start_time') | default('', true) -%}
+                  {%- set s_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'start_loc'), state_attr('sensor.mg_charging_trip_state', 'start_lat'), state_attr('sensor.mg_charging_trip_state', 'start_lon')) | trim -%}
+                  {%- set ts_s_km = state_attr('sensor.mg_charging_trip_state', 'start_km') | float(-1) -%}
+                  {%- set cur_km_v = states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) -%}
+                  {%- set drv_km_s = (' · +' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v > ts_s_km) else '' -%}
+                  {%- set upd_ts_t = as_timestamp(states('sensor.YOUR_MG_PREFIX_last_update_time'), 0) -%}
+                  {%- set nxt_ts_t = as_timestamp(states('sensor.YOUR_MG_PREFIX_next_update_time'), 0) -%}
+                  {%- set upd_str = (upd_ts_t | timestamp_custom('%H:%M', true)) if upd_ts_t > 0 else '' -%}
+                  {%- set nxt_str = (nxt_ts_t | timestamp_custom('%H:%M', true)) if nxt_ts_t > as_timestamp(now()) else '' -%}
+                  {%- set poll_info = (' · Data ' ~ upd_str ~ ((' (Poll ~' ~ nxt_str ~ ')') if nxt_str else '')) if upd_str else ((' · Poll ~' ~ nxt_str) if nxt_str else '') -%}
+                  {%- if t_st == 'paused' -%}
+                    {%- set p_tm = state_attr('sensor.mg_charging_trip_state', 'pause_time') | default('', true) -%}
+                    {%- set p_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'pause_loc'), state_attr('sensor.mg_charging_trip_state', 'pause_lat'), state_attr('sensor.mg_charging_trip_state', 'pause_lon')) | trim -%}
+                    {%- set trip_lines = trip_lines + ['⏸️ Paused since ' ~ p_tm ~ (' (' ~ p_link ~ ')' if p_link else '') ~ ' · Start ' ~ ts_s_time ~ drv_km_s] -%}
+                  {%- else -%}
+                    {%- set trip_lines = trip_lines + ['🚗 Driving since ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ poll_info] -%}
+                  {%- endif -%}
                 {%- endif -%}
               {%- endif -%}
+              {%- set trip_line = trip_lines | join('\n') -%}
               {{ parts | join(' · ') }}{% if chg_line %}
               {{ chg_line }}{% endif %}{% if preheat_line %}
               {{ preheat_line }}{% endif %}{% if trip_line %}
@@ -619,15 +630,24 @@ views:
                   {%- set today_trips = [lt] + today_trips -%}
                 {%- endif -%}
                 {%- set act_line = '' -%}
-                {%- if t_st == 'driving' -%}
+                {%- if t_st in ['driving', 'paused'] -%}
                   {%- set ts_s_time = state_attr('sensor.mg_charging_trip_state', 'start_time') | default('', true) -%}
                   {%- set s_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'start_loc'), state_attr('sensor.mg_charging_trip_state', 'start_lat'), state_attr('sensor.mg_charging_trip_state', 'start_lon')) | trim -%}
                   {%- set ts_s_km = state_attr('sensor.mg_charging_trip_state', 'start_km') | float(-1) -%}
                   {%- set cur_km_v = states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) -%}
-                  {%- set drv_km_s = (' · ' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v >= ts_s_km) else '' -%}
-                  {%- set ts_s_ts = state_attr('sensor.mg_charging_trip_state', 'start_ts') | float(0) -%}
-                  {%- set drv_min_v = [0, (((as_timestamp(now()) - ts_s_ts) / 60) | round(0) | int)] | max if ts_s_ts > 0 else 0 -%}
-                  {%- set act_line = '🚗 **Active:** Start ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ ' · ' ~ drv_min_v ~ ' min' -%}
+                  {%- set drv_km_s = (' · +' ~ ((cur_km_v - ts_s_km) | round(1)) ~ ' km') if (ts_s_km >= 0 and cur_km_v > ts_s_km) else '' -%}
+                  {%- set upd_ts_t = as_timestamp(states('sensor.YOUR_MG_PREFIX_last_update_time'), 0) -%}
+                  {%- set nxt_ts_t = as_timestamp(states('sensor.YOUR_MG_PREFIX_next_update_time'), 0) -%}
+                  {%- set upd_str = (upd_ts_t | timestamp_custom('%H:%M', true)) if upd_ts_t > 0 else '' -%}
+                  {%- set nxt_str = (nxt_ts_t | timestamp_custom('%H:%M', true)) if nxt_ts_t > as_timestamp(now()) else '' -%}
+                  {%- set poll_info = (' · Data ' ~ upd_str ~ ((' (Poll ~' ~ nxt_str ~ ')') if nxt_str else '')) if upd_str else ((' · Poll ~' ~ nxt_str) if nxt_str else '') -%}
+                  {%- if t_st == 'paused' -%}
+                    {%- set p_tm = state_attr('sensor.mg_charging_trip_state', 'pause_time') | default('', true) -%}
+                    {%- set p_link = map_lnk(state_attr('sensor.mg_charging_trip_state', 'pause_loc'), state_attr('sensor.mg_charging_trip_state', 'pause_lat'), state_attr('sensor.mg_charging_trip_state', 'pause_lon')) | trim -%}
+                    {%- set act_line = '⏸️ **Paused:** since ' ~ p_tm ~ (' (' ~ p_link ~ ')' if p_link else '') ~ ' · Start ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s -%}
+                  {%- else -%}
+                    {%- set act_line = '🚗 **Active:** since ' ~ ts_s_time ~ (' (' ~ s_link ~ ')' if s_link else '') ~ drv_km_s ~ poll_info -%}
+                  {%- endif -%}
                 {%- endif -%}
                 {%- set comp_cap = [0, max_trips - (1 if act_line else 0)] | max -%}
                 {%- set shown_trips = (today_trips[:comp_cap] | reverse | list) if comp_cap > 0 else [] -%}
@@ -640,6 +660,25 @@ views:
                   {%- set t_cost_s = (' · ~' ~ ('%.1f' | format(t_kwh_v * eff_net_price)) ~ ' €') if t_kwh_v >= 0 else '' -%}
                   {%- set ns_t.lines = ns_t.lines + ['🚗 ' ~ s_tm ~ ((' (' ~ s_link ~ ')') if s_link else '') ~ ' → ' ~ e_tm ~ ((' (' ~ e_link ~ ')') if e_link else '') ~ ' · ' ~ t.km ~ ' km · ' ~ t.min ~ ' min (Ø ' ~ t.avg_kmh ~ ' km/h) · **' ~ t.kwh100 ~ ' kWh/100**' ~ t_cost_s] -%}
                 {%- endfor -%}
+                {%- if (today_trips | length) > 1 and (shown_trips | length) > 0 -%}
+                  {%- set ns_sum = namespace(km=0.0, mins=0, kwh=0.0, kwh_km=0.0, has_kwh=false) -%}
+                  {%- for t in today_trips -%}
+                    {%- set t_km_v = t.get('km') | float(0) -%}
+                    {%- set t_min_v = t.get('min') | int(0) -%}
+                    {%- set t_kwh_v = t.get('kwh') | float(-1) -%}
+                    {%- set ns_sum.km = ns_sum.km + t_km_v -%}
+                    {%- set ns_sum.mins = ns_sum.mins + t_min_v -%}
+                    {%- if t_kwh_v >= 0 -%}
+                      {%- set ns_sum.kwh = ns_sum.kwh + t_kwh_v -%}
+                      {%- set ns_sum.kwh_km = ns_sum.kwh_km + t_km_v -%}
+                      {%- set ns_sum.has_kwh = true -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- set sum_spd_s = (' (Ø ' ~ ('%.1f' | format(ns_sum.km / (ns_sum.mins / 60.0))) ~ ' km/h)') if (ns_sum.km > 0 and ns_sum.mins > 0) else '' -%}
+                  {%- set sum_cons_s = (' · **' ~ ('%.1f' | format((ns_sum.kwh / ns_sum.kwh_km) * 100.0)) ~ ' kWh/100** (' ~ ('%.1f' | format(ns_sum.kwh)) ~ ' kWh)') if (ns_sum.has_kwh and ns_sum.kwh_km > 0) else '' -%}
+                  {%- set sum_cost_s = (' · ~' ~ ('%.1f' | format(ns_sum.kwh * eff_net_price)) ~ ' €') if ns_sum.has_kwh else '' -%}
+                  {%- set ns_t.lines = ns_t.lines + ['Σ **Total (' ~ (today_trips | length) ~ ' trips):** ' ~ ('%.1f' | format(ns_sum.km)) ~ ' km · ' ~ ns_sum.mins ~ ' min' ~ sum_spd_s ~ sum_cons_s ~ sum_cost_s] -%}
+                {%- endif -%}
                 {%- if act_line -%}
                   {%- set ns_t.lines = ns_t.lines + [act_line] -%}
                 {%- endif -%}
