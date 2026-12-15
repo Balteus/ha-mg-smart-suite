@@ -1,11 +1,11 @@
 # HA MG Smart Suite (Home Assistant Add-on)
 
-One-click **Home Assistant OS / Supervised Add-on** to install and automatically keep up-to-date:
-- **MG Smart Charging** (`ha-mg-smart-charging`)
-- **MG Smart Preheat** (`ha-mg-smart-preheat`)
-- **MG Cockpit** (combined 5-tab mobile-first dashboard: *Cockpit, Charging, Preheat, Driving & Range, Analytics*)
+One-click **Home Assistant OS / Supervised Add-on** to centrally install and automatically keep up-to-date:
+- **[MG Smart Charging](https://github.com/Balteus/ha-mg-smart-charging)** (`ha-mg-smart-charging`) – Configurable charge limit (20%–100%), automatic cutoff, AC charging power learning, and daily/monthly consumption analytics.
+- **[MG Smart Preheat](https://github.com/Balteus/ha-mg-smart-preheat)** (`ha-mg-smart-preheat`) – Weather-aware frost detection, dynamic departure timer, cabin heating/defrost, and preheat energy tracking.
+- **MG Cockpit** – Combined 5-tab mobile-first dashboard (*Cockpit, Charging, Preheat, Driving & Range, Analytics*).
 
-> **Note:** Home Assistant Add-ons require **Home Assistant OS** or **Home Assistant Supervised**. For Home Assistant Container (Docker) or Core, use `scripts/deploy.sh` in the individual repositories.
+> **Note:** Home Assistant Add-ons require **Home Assistant OS** or **Home Assistant Supervised**. For Home Assistant Container (Docker) or Core, use the standalone deployment scripts in the individual repositories ([ha-mg-smart-charging](https://github.com/Balteus/ha-mg-smart-charging) / [ha-mg-smart-preheat](https://github.com/Balteus/ha-mg-smart-preheat)).
 
 <p align="center">
   <img src="docs/dashboard.png" alt="MG Smart Cockpit Dashboard" width="1000">
