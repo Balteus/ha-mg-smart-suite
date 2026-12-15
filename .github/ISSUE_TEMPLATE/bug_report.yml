@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report an issue or unexpected behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: vehicle
+    attributes:
+      label: MG Model & Year
+      placeholder: "e.g. MG4 EV Urban 2024"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant & mg_saic Version
+      placeholder: "e.g. HAOS 2026.x / mg_saic v..."
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Installation Method
+      options:
+        - "MG Smart Suite Add-on"
+        - "Manual / deploy.ps1 / deploy.sh"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Error Messages
+      description: Paste any Home Assistant or Add-on log lines if available.
+      render: text

@@ -7,6 +7,10 @@ One-click **Home Assistant OS / Supervised Add-on** to install and automatically
 
 > **Note:** Home Assistant Add-ons require **Home Assistant OS** or **Home Assistant Supervised**. For Home Assistant Container (Docker) or Core, use `scripts/deploy.sh` in the individual repositories.
 
+<p align="center">
+  <img src="docs/dashboard.png" alt="MG Smart Cockpit Dashboard" width="1000">
+</p>
+
 ---
 
 ## Installation (for Users)
@@ -29,8 +33,8 @@ One-click **Home Assistant OS / Supervised Add-on** to install and automatically
 
 ## Maintainer Workflow (How to Publish Updates)
 
-1. Edit `ha-mg-smart-charging`, `ha-mg-smart-preheat`, or `cockpit/mg_smart_cockpit_view.yaml` as usual and push to GitHub.
-2. Sync the updated files into `ha-mg-smart-suite`:
+1. Edit `ha-mg-smart-charging`, `ha-mg-smart-preheat`, or `mg_smart_suite/bundle/cockpit/mg_smart_cockpit_view.yaml` directly in this repository and push to GitHub.
+2. Sync any updated files from `ha-mg-smart-charging` and `ha-mg-smart-preheat` into `ha-mg-smart-suite`:
    - **Locally:** Run `.\sync_from_repos.ps1`, bump `version:` in `mg_smart_suite/config.yaml` (e.g. `"1.0.1"`), and `git push`.
    - **Or directly on GitHub:** Open **Actions → Sync Upstream Modules → Run workflow** (pulls latest `main` from both repos, bumps the patch version in `config.yaml`, and commits automatically).
 3. As soon as `version:` in `mg_smart_suite/config.yaml` increases, every Home Assistant user automatically sees the update in their Add-on Store!

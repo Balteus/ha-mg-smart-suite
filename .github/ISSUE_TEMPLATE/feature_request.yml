@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest an improvement or new feature
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to improve or add?
+      description: Describe your use case and how it helps in daily use.
+    validations:
+      required: true
+  - type: input
+    id: vehicle
+    attributes:
+      label: MG Model (if relevant)
+      placeholder: "e.g. MG4 Luxury / MG ZS EV"
